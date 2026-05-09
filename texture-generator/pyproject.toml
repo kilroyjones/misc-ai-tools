@@ -1,0 +1,32 @@
+[project]
+name = "texgen-ui"
+version = "0.1.0"
+description = "PySide6 desktop app for generating and curating Hades-style texture sets via fal.ai SDXL"
+requires-python = ">=3.11"
+dependencies = [
+    "pyside6>=6.7",
+    "qasync>=0.27",
+    "fal-client>=0.5",
+    "pyyaml>=6.0",
+    "pillow>=10.0",
+    "python-dotenv>=1.0",
+    "httpx>=0.27",
+    "pydantic>=2.0",
+]
+
+[project.scripts]
+start = "texgen_ui.__main__:main"
+texgen-ui = "texgen_ui.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/texgen_ui"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.5",
+]

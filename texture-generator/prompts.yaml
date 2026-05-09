@@ -1,0 +1,178 @@
+version: 1
+name: Default Hades-Style Terrain Library
+
+# Global style block concatenated with every prompt. This is the aesthetic lock.
+# Keeps every generation painterly / stylized / flat-swatch so PATINA extraction
+# in Phase 2 sees a clean flat texture, not a scene.
+style:
+  positive: >
+    painterly game texture, hand-painted, stylized, Hades game art style,
+    heightened realism, warm rim light, saturated palette, bold brushstrokes,
+    flat orthographic texture swatch, top-down view, evenly lit, no vignette,
+    seamless tileable, highly detailed, sharp focus
+  negative: >
+    photograph, photorealistic, hyperrealistic, 3d render, unreal engine render,
+    blurry, low quality, grainy, noisy, centered composition, vignette, depth of field,
+    camera focus, individual strands, hair-like detail, wispy fibers, realistic grass blades,
+    anime, cartoon flat colors, cel shading
+
+# Defaults applied to every generation. Overridable per-prompt or in the UI.
+defaults:
+  model: fal-ai/fast-sdxl
+  image_size: square_hd     # 1024 x 1024
+  num_inference_steps: 30
+  guidance_scale: 7.0
+  num_images: 1             # per batch submission
+  format: png
+
+# Named prompts. Categories group them in the UI.
+prompts:
+  # --- Terrain ---
+  - id: grass_lush
+    label: Lush Grass
+    category: terrain
+    prompt: >
+      lush painterly grass turf, short cropped meadow, soft clumps of green,
+      subtle variations between emerald and sage, flat swatch
+
+  - id: grass_sparse
+    label: Sparse Grass
+    category: terrain
+    prompt: >
+      sparse dry grass tufts over dirt, patchy earthy tones,
+      yellow-green clumps on warm brown ground, flat swatch
+
+  - id: grass_dry
+    label: Dry Grass
+    category: terrain
+    prompt: >
+      dry golden grass, sun-bleached, faded yellows and tans,
+      painterly strokes, flat swatch
+
+  - id: dirt
+    label: Dirt Ground
+    category: terrain
+    prompt: >
+      bare dirt ground, warm brown earth, fine pebbles scattered,
+      subtle cracks, flat swatch
+
+  - id: mud
+    label: Mud
+    category: terrain
+    prompt: >
+      wet mud ground, glossy highlights, dark chocolate brown,
+      small puddles reflecting warm light, flat swatch
+
+  - id: sand_beach
+    label: Beach Sand
+    category: terrain
+    prompt: >
+      fine beach sand, pale golden, gentle wind ripples,
+      faint shell fragments, flat swatch
+
+  - id: sand_desert
+    label: Desert Sand
+    category: terrain
+    prompt: >
+      golden desert sand, rippled dune patterns, warm orange light,
+      painterly, flat swatch
+
+  - id: snow_deep
+    label: Deep Snow
+    category: terrain
+    prompt: >
+      deep powdery snow, soft sparkles, cool blue shadows in hollows,
+      bold painterly strokes, flat swatch
+
+  - id: snow_patchy
+    label: Patchy Snow
+    category: terrain
+    prompt: >
+      patchy snow over dark earth, mixed brown and white,
+      footprints suggested, flat swatch
+
+  - id: ash
+    label: Volcanic Ash
+    category: terrain
+    prompt: >
+      grey volcanic ash ground, fine powder, scattered glowing embers,
+      warm ember glow, flat swatch
+
+  - id: moss
+    label: Mossy Ground
+    category: terrain
+    prompt: >
+      lush green moss on stone, damp patches, soft edges,
+      painterly clumps, flat swatch
+
+  - id: lava_cracked
+    label: Cracked Lava
+    category: terrain
+    prompt: >
+      cooled black lava rock with glowing red cracks,
+      volcanic, warm orange glow in fissures, flat swatch
+
+  # --- Paths ---
+  - id: stone_path
+    label: Flagstone Path
+    category: path
+    prompt: >
+      weathered flagstone path, flat grey stones with mortar between,
+      uneven edges, painterly, flat swatch
+
+  - id: cobblestone
+    label: Cobblestone
+    category: path
+    prompt: >
+      rounded cobblestones packed tight, greyish brown stones,
+      slightly uneven, flat swatch
+
+  - id: dirt_path
+    label: Dirt Path
+    category: path
+    prompt: >
+      worn dirt path, packed earth, faint wheel ruts,
+      loose pebbles at edges, flat swatch
+
+  - id: brick_road
+    label: Brick Road
+    category: path
+    prompt: >
+      warm red clay brick road, offset courses, mortar lines,
+      slight wear and chips, flat swatch
+
+  # --- Rock / Architecture ---
+  - id: rocks_scattered
+    label: Scattered Rocks
+    category: terrain
+    prompt: >
+      scattered angular rocks on earth, dark grey stones with lichen,
+      small moss patches, flat swatch
+
+  - id: marble_greek
+    label: Greek Marble
+    category: architecture
+    prompt: >
+      white Greek marble with faint gold veining, cracked polished surface,
+      antiquity, painterly, flat swatch
+
+  - id: obsidian
+    label: Obsidian Rock
+    category: architecture
+    prompt: >
+      dark volcanic obsidian, glossy sharp planes,
+      faint red glow in fissures, flat swatch
+
+  - id: gold_inlay
+    label: Gold Inlay Stone
+    category: architecture
+    prompt: >
+      dark stone with geometric gold inlay patterns, Greek fret border,
+      rich warm gold on slate grey, flat swatch
+
+  - id: wood_planks
+    label: Wood Planks
+    category: architecture
+    prompt: >
+      aged wooden planks, warm brown tones, visible grain,
+      iron nail heads, subtle wear, flat swatch

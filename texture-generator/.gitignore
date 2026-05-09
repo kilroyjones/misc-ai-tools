@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.uv-cache/
+.env
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+# Local-only files
+run
+uv.lock
+requirements.md
+
+# Project-local data (user projects live outside the repo, but guard against accidental commits)
+projects/
+*.texgen-project/
