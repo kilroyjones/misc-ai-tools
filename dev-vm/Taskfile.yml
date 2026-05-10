@@ -1,0 +1,113 @@
+version: '3'
+dotenv: ['.env']
+
+vars:
+  VM_CPUS: '{{.VM_CPUS | default "4"}}'
+  VM_MEM:  '{{.VM_MEM  | default "8GiB"}}'
+  VM_DISK: '{{.VM_DISK | default "40GiB"}}'
+  IMAGE:   '{{.IMAGE   | default "24.04"}}'
+  BACKEND: '{{.BACKEND | default "lima"}}'
+
+includes:
+  lima: ./tasks/lima.yml
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list
+
+  vm:install-deps:
+    desc: Install host-side dependencies (sudo prompts) — task, lima, qemu, jq, ...
+    cmds:
+      - ./scripts/install-deps.sh
+
+  vm:setup:
+    desc: One-time host setup — install deps, capture GitHub PAT, register SSH key
+    cmds:
+      - ./scripts/setup.sh
+
+  vm:create:
+    desc: 'Launch and provision a VM. Usage: task vm:create [VM_CPUS=N ...] -- <name>'
+    preconditions:
+      - sh: test -f ~/.config/dev-vm/config.yml
+        msg: 'Run `task vm:setup` first.'
+      - sh: test -n "{{.CLI_ARGS}}"
+        msg: 'VM name required. Usage: task vm:create -- <name>'
+      - sh: command -v limactl >/dev/null
+        msg: '`limactl` not found. Run `task vm:install-deps` first.'
+    cmds:
+      - task: lima:launch
+      - task: lima:provision-pat
+      - task: lima:write-ssh-config
+
+  vm:teardown:
+    desc: 'Stop and delete a VM (purges disk). Usage: task vm:teardown -- <name>'
+    preconditions:
+      - sh: test -n "{{.CLI_ARGS}}"
+        msg: 'VM name required.'
+    cmds:
+      - limactl stop -f {{.CLI_ARGS}} || true
+      - limactl delete {{.CLI_ARGS}}
+      - ./scripts/inject-ssh-config.sh --remove {{.CLI_ARGS}}
+
+  vm:pause:
+    desc: 'Suspend a VM. Usage: task vm:pause -- <name>'
+    cmds:
+      - limactl stop {{.CLI_ARGS}}
+
+  vm:resume:
+    desc: 'Resume a VM. Usage: task vm:resume -- <name>'
+    cmds:
+      - limactl start --tty=false {{.CLI_ARGS}}
+      - task: lima:write-ssh-config
+
+  vm:connect:
+    desc: 'SSH into a VM. Usage: task vm:connect -- <name>'
+    cmds:
+      - ssh {{.CLI_ARGS}}
+
+  vm:code:
+    desc: 'Open VSCode against a VM. Usage: task vm:code -- <name>'
+    cmds:
+      - code --remote ssh-remote+{{.CLI_ARGS}} /home/dev/workspace
+
+  vm:status:
+    desc: 'Show all dev-vm VMs (no arg) or one. Usage: task vm:status [-- <name>]'
+    cmds:
+      - ./scripts/status.sh {{.CLI_ARGS}}
+
+  vm:logs:
+    desc: 'Tail provision logs for a VM. Usage: task vm:logs -- <name>'
+    cmds:
+      - limactl shell {{.CLI_ARGS}} sudo tail -f /var/log/cloud-init-output.log
+
+  vm:doctor:
+    desc: Health checks across all VMs (PAT validity, gh auth, disk)
+    cmds:
+      - ./scripts/doctor.sh
+
+  vm:snapshot:
+    desc: 'Snapshot a stopped VM. Usage: task vm:snapshot -- <name> <snap-name>'
+    cmds:
+      - limactl snapshot create {{.CLI_ARGS}}
+
+  vm:restore:
+    desc: 'Apply a snapshot to a VM. Usage: task vm:restore -- <name> <snap-name>'
+    cmds:
+      - limactl snapshot apply {{.CLI_ARGS}}
+
+  vm:expose:
+    desc: 'Forward a VM port to host. Usage: task vm:expose -- <name> 3000[:8080]'
+    cmds:
+      - ./scripts/forward-port.sh {{.CLI_ARGS}}
+
+  vm:unexpose:
+    desc: 'Tear down a forwarded port. Usage: task vm:unexpose -- <name> 3000'
+    cmds:
+      - ./scripts/unforward-port.sh {{.CLI_ARGS}}
+
+  vm:ports:
+    desc: List active port forwards (all VMs)
+    cmds:
+      - systemctl --user list-units 'dev-vm-port-*' --no-pager

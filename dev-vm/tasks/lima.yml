@@ -1,0 +1,23 @@
+version: '3'
+
+tasks:
+  launch:
+    desc: Render Lima YAML and create+start the VM
+    cmds:
+      - |
+        RENDERED="$(./scripts/render-template.sh "{{.CLI_ARGS}}")"
+        TMP="$(mktemp --suffix=.yaml)"
+        printf '%s' "$RENDERED" > "$TMP"
+        limactl create --name="{{.CLI_ARGS}}" --tty=false "$TMP"
+        rm -f "$TMP"
+      - limactl start --tty=false "{{.CLI_ARGS}}"
+
+  provision-pat:
+    desc: Push the host PAT into the VM and configure gh auth
+    cmds:
+      - ./scripts/provision-pat.sh {{.CLI_ARGS}}
+
+  write-ssh-config:
+    desc: Write/update ~/.ssh/config block for the VM
+    cmds:
+      - ./scripts/inject-ssh-config.sh {{.CLI_ARGS}}

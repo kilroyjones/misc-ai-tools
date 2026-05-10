@@ -1,0 +1,9 @@
+.env
+.task/
+*.swp
+*.swo
+*.log
+.DS_Store
+
+# Rendered Lima YAML (no secrets, but transient)
+/lima/template.yaml

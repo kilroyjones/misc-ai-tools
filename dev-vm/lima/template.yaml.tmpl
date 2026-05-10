@@ -1,0 +1,124 @@
+# Lima VM config — rendered with envsubst from this template.
+# Variables substituted (no leading dollar signs here so envsubst leaves them alone):
+#   VM_CPUS, VM_MEM, VM_DISK, IMAGE, HOST_GIT_NAME, HOST_GIT_EMAIL,
+#   GITHUB_KNOWN_HOSTS_INDENTED.
+# The PAT is NOT in this file — it's pushed post-boot via limactl shell.
+
+vmType: "qemu"
+arch: "default"
+
+images:
+- location: "https://cloud-images.ubuntu.com/releases/${IMAGE}/release/ubuntu-${IMAGE}-server-cloudimg-amd64.img"
+  arch: "x86_64"
+- location: "https://cloud-images.ubuntu.com/releases/${IMAGE}/release/ubuntu-${IMAGE}-server-cloudimg-arm64.img"
+  arch: "aarch64"
+
+cpus: ${VM_CPUS}
+memory: "${VM_MEM}"
+disk: "${VM_DISK}"
+
+# Override default user — we want 'dev' inside the VM
+user:
+  name: "dev"
+
+# Disable host-home auto-mount for isolation. The whole point of the VM is
+# that an in-VM agent can't reach host files. Mount explicitly if you need it.
+mounts: []
+
+# This is a dev VM, not a container host
+containerd:
+  system: false
+  user: false
+
+ssh:
+  # Inject host's ~/.ssh/*.pub into authorized_keys for `ssh dev@...`
+  loadDotSSHPubKeys: true
+
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux
+    DEBIAN_FRONTEND=noninteractive apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y \
+      git curl ca-certificates build-essential \
+      python3 python3-venv python3-pip \
+      jq ripgrep fd-find tmux unzip
+
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux
+    install -d -m 0755 /etc/apt/keyrings
+
+    # GitHub CLI repo
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+      -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
+    chmod a+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      > /etc/apt/sources.list.d/github-cli.list
+
+    # Claude Code repo (Anthropic apt — no Node bootstrap needed)
+    curl -fsSL https://downloads.claude.ai/keys/claude-code.asc \
+      -o /etc/apt/keyrings/claude-code.asc
+    chmod a+r /etc/apt/keyrings/claude-code.asc
+    echo "deb [signed-by=/etc/apt/keyrings/claude-code.asc] https://downloads.claude.ai/claude-code/apt/stable stable main" \
+      > /etc/apt/sources.list.d/claude-code.list
+
+    DEBIAN_FRONTEND=noninteractive apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y gh claude-code
+
+- mode: user
+  script: |
+    #!/bin/bash
+    set -eux
+
+    # gitconfig — credential helper is left to `gh auth setup-git` (post-boot).
+    cat > "$HOME/.gitconfig" <<'GITEOF'
+    [user]
+      name = ${HOST_GIT_NAME}
+      email = ${HOST_GIT_EMAIL}
+    [init]
+      defaultBranch = main
+    [pull]
+      rebase = false
+    GITEOF
+
+    # Pinned GitHub host keys — avoid TOFU
+    mkdir -p "$HOME/.ssh"
+    chmod 700 "$HOME/.ssh"
+    cat > "$HOME/.ssh/known_hosts" <<'KHEOF'
+${GITHUB_KNOWN_HOSTS_INDENTED}
+    KHEOF
+    chmod 600 "$HOME/.ssh/known_hosts"
+
+    # Claude Code in YOLO mode — the VM is the blast radius
+    mkdir -p "$HOME/.claude"
+    cat > "$HOME/.claude/settings.json" <<'CLAUDEEOF'
+    {
+      "permissions": {
+        "defaultMode": "bypassPermissions"
+      },
+      "includeCoAuthoredBy": true
+    }
+    CLAUDEEOF
+    chmod 600 "$HOME/.claude/settings.json"
+
+    # uv (fast Python toolchain)
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+
+    # Default workspace directory — what `task vm:code` opens
+    mkdir -p "$HOME/workspace"
+
+probes:
+- description: "claude-code is installed and on PATH"
+  script: |
+    #!/bin/bash
+    set -eux
+    if ! timeout 600s bash -c 'until command -v claude >/dev/null 2>&1; do sleep 5; done'; then
+      echo "claude-code did not install in time" >&2
+      exit 1
+    fi
+  hint: |
+    The claude-code apt package may have failed to install. Check provision logs:
+      limactl shell <name> sudo cat /var/log/cloud-init-output.log
