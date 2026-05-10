@@ -7,3 +7,6 @@
 
 # Rendered Lima YAML (no secrets, but transient)
 /lima/template.yaml
+
+# Internal planning notes — kept local
+/plan.md
