@@ -81,9 +81,21 @@ case "$PKG" in
     [ "${#PKGS[@]}" -gt 0 ] && sudo zypper install -y "${PKGS[@]}" || echo "All zypper packages already present"
     ;;
   brew)
-    for p in jq curl gettext git lima; do
+    command -v brew >/dev/null 2>&1 || {
+      echo "Homebrew not found. Install it first:" >&2
+      echo '  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"' >&2
+      exit 1
+    }
+    for p in jq gettext git lima qemu; do
       brew list "$p" >/dev/null 2>&1 || brew install "$p"
     done
+    # gettext is keg-only on Homebrew — envsubst isn't symlinked onto PATH.
+    # Expose it via ~/.local/bin (which setup adds to PATH) so render-template works.
+    GETTEXT_PREFIX="$(brew --prefix gettext 2>/dev/null || true)"
+    if [ -n "$GETTEXT_PREFIX" ] && [ -x "$GETTEXT_PREFIX/bin/envsubst" ]; then
+      mkdir -p "$HOME/.local/bin"
+      ln -sf "$GETTEXT_PREFIX/bin/envsubst" "$HOME/.local/bin/envsubst"
+    fi
     ;;
 esac
 
@@ -120,8 +132,10 @@ else
   echo "lima already installed: $(command -v limactl)"
 fi
 
-# --- KVM access --------------------------------------------------------------
-if [ -e /dev/kvm ]; then
+# --- Virtualization access ---------------------------------------------------
+if [ "$(uname)" = "Darwin" ]; then
+  echo "Virtualization: Apple hypervisor (vz/hvf) — no KVM needed"
+elif [ -e /dev/kvm ]; then
   if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
     echo
     echo "warning: /dev/kvm exists but $USER cannot read/write it."

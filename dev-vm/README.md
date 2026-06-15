@@ -27,30 +27,29 @@ host (Linux/Mac)                            VM (Ubuntu via Lima/QEMU)
 
 ## Prerequisites
 
-- Linux (Ubuntu/Debian/Fedora/Arch/openSUSE) or Mac
-- `sudo` access for the initial dependency install
+- Linux (Ubuntu/Debian/Fedora/Arch/openSUSE) or macOS (Apple Silicon or Intel)
+- On **Linux**: `sudo` for the dependency install, and hardware virtualization enabled in BIOS (for KVM acceleration)
+- On **macOS**: [Homebrew](https://brew.sh) — dependencies install through `brew` (no `sudo`); virtualization uses Apple's hypervisor, nothing to enable
 - A GitHub fine-grained PAT (see [PAT scoping](#pat-scoping) below)
-- Hardware virtualization enabled in BIOS (for KVM acceleration on Linux)
 
-`task vm:install-deps` handles everything else automatically: `task`, `limactl`, `qemu`, `jq`, `gettext` (envsubst), `git`, `libsecret-tools`. No snap.
+`./install.sh` handles everything else automatically: `task`, `limactl`, `qemu`, `jq`, `gettext` (envsubst), `git`, and a secret store — `libsecret` on Linux, the macOS **Keychain** on Mac.
 
 ## First-time setup
 
 ```bash
-# 1. Install task (one-time bootstrap, since you need it to run anything else)
-curl -sL https://taskfile.dev/install.sh | sh -s -- -d -b ~/.local/bin
-export PATH="$HOME/.local/bin:$PATH"
+# 1. Bootstrap everything (task, lima, qemu, jq, gettext, secret store).
+#    Works on Linux and macOS — sudo-prompts for system packages on Linux,
+#    installs through Homebrew on macOS.
+./install.sh
+export PATH="$HOME/.local/bin:$PATH"   # if this is a fresh shell
 
-# 2. Install host dependencies (sudo prompts)
-task vm:install-deps
-
-# 3. Capture PAT, generate SSH key, register on GitHub, enable lingering
+# 2. Capture PAT, generate SSH key, register it on GitHub.
 task vm:setup
 ```
 
 `vm:setup` is interactive — it'll prompt for the PAT (input hidden), validate it against `GET /user`, and refuse classic tokens with dangerous scopes. For fine-grained PATs it prints a checklist and asks you to confirm.
 
-PAT storage: `libsecret` if available (`secret-tool`), else `~/.config/dev-vm/pat` (mode 0600).
+PAT storage: the macOS **Keychain** on Mac, **libsecret** on Linux (`secret-tool`), else `~/.config/dev-vm/pat` (mode 0600). Override any of these per-invocation with `GITHUB_PAT=<token>`.
 
 After `vm:setup`, `~/.ssh/id_ed25519.pub` is registered on your GitHub account titled `dev-vm@<hostname>`.
 
@@ -113,7 +112,7 @@ Or persist defaults by copying `.env.example` to `.env` and editing it.
 | Command | What it does |
 |---|---|
 | `task vm:install-deps` | Install host packages (qemu, lima, task, jq, ...) |
-| `task vm:setup` | One-time: deps + PAT + SSH key + lingering |
+| `task vm:setup` | One-time: deps + PAT + SSH key registration |
 | `task vm:create -- <name>` | Launch and provision a new VM |
 | `task vm:teardown -- <name>` | Stop and delete a VM |
 | `task vm:pause -- <name>` | Suspend (state preserved) |
@@ -132,7 +131,7 @@ Or persist defaults by copying `.env.example` to `.env` and editing it.
 ## What's preinstalled in each VM
 
 - `git`, `gh` (GitHub CLI, pre-authenticated with your PAT)
-- Claude Code (from the Anthropic apt repo, set to `bypassPermissions` mode)
+- Claude Code (via the native installer at `~/.local/bin`, symlinked onto the system PATH, set to `bypassPermissions` mode)
 - Python 3 + `uv` (in `~/.local`)
 - `jq`, `ripgrep`, `fd-find`, `tmux`, `curl`, `build-essential`, `unzip`
 - Pinned GitHub SSH host keys at `~/.ssh/known_hosts` (no TOFU)
@@ -174,7 +173,7 @@ Use a **fine-grained** PAT (not classic). The single biggest safety control in t
 
 **Org-owned repos:** an org admin must approve the PAT after you create it. Until they do, calls return 404.
 
-**Expiration:** 30–90 days. Rotation is `task vm:setup` again, then re-running `task vm:create` for VMs you want to keep current (or `gh auth refresh` inside them).
+**Expiration:** 30–90 days. To rotate: `task vm:setup` (re-enter the new PAT), then re-provision each running VM you want to keep current with `task lima:provision-pat -- <name>` (or `gh auth refresh` inside them). A missing or expired PAT no longer fails `task vm:create` — the VM still comes up; auth is just skipped until you re-provision.
 
 ## Security model — what's bounded, what isn't
 
@@ -205,18 +204,20 @@ If you want some friction back, switch the mode in `lima/template.yaml.tmpl`:
 
 ```
 dev-vm/
+├── install.sh                one-shot bootstrap (Linux + macOS)
 ├── Taskfile.yml              top-level entrypoints
 ├── tasks/lima.yml            backend-specific subtasks
 ├── lima/
 │   ├── template.yaml.tmpl    Lima VM config (envsubst-rendered per VM)
 │   └── github-known-hosts    pinned SSH fingerprints
 ├── scripts/
-│   ├── install-deps.sh       host dependency installer
-│   ├── setup.sh              PAT capture, SSH key registration, linger
+│   ├── lib.sh                shared helpers: OS detection + PAT store/lookup
+│   ├── install-deps.sh       host dependency installer (apt/dnf/pacman/zypper/brew)
+│   ├── setup.sh              PAT capture, SSH key registration
 │   ├── render-template.sh    envsubst the Lima YAML
 │   ├── provision-pat.sh      pipe PAT into running VM via limactl shell
 │   ├── inject-ssh-config.sh  manage ~/.ssh/config Host block per VM
-│   ├── forward-port.sh       systemd --user unit for ssh -L
+│   ├── forward-port.sh       ssh -L supervised by systemd (Linux) / launchd (macOS)
 │   ├── unforward-port.sh
 │   ├── status.sh             multi-VM table
 │   └── doctor.sh             health checks
@@ -234,7 +235,7 @@ Host state created by `vm:setup` lives at `~/.config/dev-vm/`.
 
 **`gh` returns 404 on org-owned repos** — org admin hasn't approved your fine-grained PAT yet. Check the PAT's status on GitHub.
 
-**Port forward died after logout** — `loginctl enable-linger $USER` (or re-run `task vm:setup`).
+**Port forward died after logout** — *Linux:* `loginctl enable-linger $USER` (or re-run `task vm:setup`). *macOS:* launchd LaunchAgents only run while you're logged in — re-run `task vm:expose -- <name> <port>` after logging back in.
 
 **VSCode Remote-SSH can't find host** — the Host alias is in `~/.ssh/config`, but only after `vm:create` finishes. Try `task vm:status -- <name>` to confirm the VM is running, then `task vm:resume -- <name>` to refresh the SSH config block.
 

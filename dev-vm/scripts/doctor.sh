@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Health checks: PAT validity, gh auth status across VMs, disk pressure, lingering.
 set -euo pipefail
+DIR="$(cd "$(dirname "$0")" && pwd)"
+. "$DIR/lib.sh"
 
 CONFIG_DIR="$HOME/.config/dev-vm"
 
@@ -8,41 +10,34 @@ echo "== dev-vm doctor =="
 echo
 
 # --- Host: PAT --------------------------------------------------------------
-PAT=""
-PAT_SRC=""
-if command -v secret-tool >/dev/null 2>&1 \
-   && secret-tool lookup service dev-vm key github-pat >/dev/null 2>&1; then
-  PAT="$(secret-tool lookup service dev-vm key github-pat)"
-  PAT_SRC="libsecret"
-elif [ -f "$CONFIG_DIR/pat" ]; then
-  PAT="$(cat "$CONFIG_DIR/pat")"
-  PAT_SRC="$CONFIG_DIR/pat"
-fi
-
+PAT="$(pat_lookup)"
 if [ -z "$PAT" ]; then
   echo "PAT:           NOT FOUND — run task vm:setup"
 else
   if curl -fsS -o /dev/null -H "Authorization: Bearer $PAT" https://api.github.com/user; then
-    echo "PAT ($PAT_SRC): valid"
+    echo "PAT ($(pat_store_label)): valid"
   else
-    echo "PAT ($PAT_SRC): INVALID or expired — re-run task vm:setup"
+    echo "PAT ($(pat_store_label)): INVALID or expired — re-run task vm:setup"
   fi
 fi
 
-# --- Host: lingering --------------------------------------------------------
-if loginctl show-user "$USER" 2>/dev/null | grep -q 'Linger=yes'; then
-  echo "Lingering:     enabled"
+# --- Host: virtualization + port-forward persistence ------------------------
+if [ "$DEV_VM_OS" = "darwin" ]; then
+  echo "Virtualization: Apple hypervisor (vz/hvf) — always available"
+  echo "Port forwards: launchd LaunchAgents (run while logged in)"
 else
-  echo "Lingering:     DISABLED — port forwards won't survive logout. Fix: loginctl enable-linger \$USER"
-fi
-
-# --- Host: KVM --------------------------------------------------------------
-if [ -e /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
-  echo "KVM:           ok"
-elif [ -e /dev/kvm ]; then
-  echo "KVM:           present but not accessible — sudo usermod -aG kvm \$USER"
-else
-  echo "KVM:           not present (slow software emulation will be used)"
+  if loginctl show-user "$USER" 2>/dev/null | grep -q 'Linger=yes'; then
+    echo "Lingering:     enabled"
+  else
+    echo "Lingering:     DISABLED — port forwards won't survive logout. Fix: loginctl enable-linger \$USER"
+  fi
+  if [ -e /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+    echo "KVM:           ok"
+  elif [ -e /dev/kvm ]; then
+    echo "KVM:           present but not accessible — sudo usermod -aG kvm \$USER"
+  else
+    echo "KVM:           not present (slow software emulation will be used)"
+  fi
 fi
 
 # --- VMs --------------------------------------------------------------------

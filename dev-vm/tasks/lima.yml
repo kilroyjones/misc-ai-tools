@@ -6,10 +6,10 @@ tasks:
     cmds:
       - |
         RENDERED="$(./scripts/render-template.sh "{{.CLI_ARGS}}")"
-        TMP="$(mktemp --suffix=.yaml)"
-        printf '%s' "$RENDERED" > "$TMP"
-        limactl create --name="{{.CLI_ARGS}}" --tty=false "$TMP"
-        rm -f "$TMP"
+        TMPD="$(mktemp -d)"
+        printf '%s' "$RENDERED" > "$TMPD/vm.yaml"
+        limactl create --name="{{.CLI_ARGS}}" --tty=false "$TMPD/vm.yaml"
+        rm -rf "$TMPD"
       - limactl start --tty=false "{{.CLI_ARGS}}"
 
   provision-pat:

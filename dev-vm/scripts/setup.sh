@@ -7,6 +7,9 @@
 #   5. Enable systemd user lingering
 set -euo pipefail
 
+DIR="$(cd "$(dirname "$0")" && pwd)"
+. "$DIR/lib.sh"
+
 CONFIG_DIR="$HOME/.config/dev-vm"
 mkdir -p "$CONFIG_DIR"
 chmod 700 "$CONFIG_DIR"
@@ -105,18 +108,10 @@ EOF
   [ "$ans" = "y" ] || [ "$ans" = "Y" ] || { echo "Aborted."; exit 1; }
 fi
 
-# --- 4. PAT storage ---------------------------------------------------------
-if command -v secret-tool >/dev/null 2>&1; then
-  printf '%s' "$PAT" | secret-tool store --label='dev-vm GitHub PAT' \
-    service dev-vm key github-pat
-  echo "PAT stored in libsecret"
-  PAT_LOCATION="libsecret"
-else
-  printf '%s' "$PAT" > "$CONFIG_DIR/pat"
-  chmod 600 "$CONFIG_DIR/pat"
-  echo "PAT stored at $CONFIG_DIR/pat (libsecret unavailable)"
-  PAT_LOCATION="$CONFIG_DIR/pat"
-fi
+# --- 4. PAT storage (Keychain on macOS, libsecret on Linux, else 0600 file) -
+printf '%s' "$PAT" | pat_store
+PAT_LOCATION="$(pat_store_label)"
+echo "PAT stored in: $PAT_LOCATION"
 
 # --- 5. SSH key + GitHub registration ---------------------------------------
 echo
@@ -150,13 +145,16 @@ else
   echo "SSH key '$KEY_TITLE' already registered on GitHub (id=$EXISTING)"
 fi
 
-# --- 6. systemd user lingering ----------------------------------------------
+# --- 6. Keep port forwards alive across logout ------------------------------
 echo
-echo "== systemd lingering =="
-if loginctl show-user "$USER" 2>/dev/null | grep -q 'Linger=yes'; then
-  echo "already enabled"
+if [ "$DEV_VM_OS" = "darwin" ]; then
+  echo "== launchd =="
+  echo "Port-forward LaunchAgents run while you're logged in (no lingering needed)."
 else
-  if loginctl enable-linger "$USER" 2>/dev/null; then
+  echo "== systemd lingering =="
+  if loginctl show-user "$USER" 2>/dev/null | grep -q 'Linger=yes'; then
+    echo "already enabled"
+  elif loginctl enable-linger "$USER" 2>/dev/null; then
     echo "enabled (port-forward services will survive logout)"
   else
     echo "warning: could not enable lingering — port forwards will only run while a login session exists" >&2

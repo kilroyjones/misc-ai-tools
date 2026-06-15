@@ -38,8 +38,10 @@ tasks:
         msg: '`limactl` not found. Run `task vm:install-deps` first.'
     cmds:
       - task: lima:launch
-      - task: lima:provision-pat
+      # write-ssh-config before provision-pat: a missing/failed PAT must not
+      # leave a running VM with no SSH alias (you'd be unable to `vm:code` in).
       - task: lima:write-ssh-config
+      - task: lima:provision-pat
 
   vm:teardown:
     desc: 'Stop and delete a VM (purges disk). Usage: task vm:teardown -- <name>'
@@ -110,4 +112,9 @@ tasks:
   vm:ports:
     desc: List active port forwards (all VMs)
     cmds:
-      - systemctl --user list-units 'dev-vm-port-*' --no-pager
+      - |
+        if [ "$(uname -s)" = "Darwin" ]; then
+          launchctl list | awk 'NR==1 || index($3, "dev-vm-port-") == 1'
+        else
+          systemctl --user list-units 'dev-vm-port-*' --no-pager
+        fi

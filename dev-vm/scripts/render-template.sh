@@ -5,6 +5,8 @@
 # Note: GITHUB_PAT is NOT interpolated here — it's pushed to the VM post-boot
 # via `provision-pat.sh` so it never lands on host disk in the rendered yaml.
 set -euo pipefail
+DIR="$(cd "$(dirname "$0")" && pwd)"
+. "$DIR/lib.sh"
 
 VM_NAME="${1:?Usage: render-template.sh <vm-name>}"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,5 +34,9 @@ export GITHUB_KNOWN_HOSTS_INDENTED="$(sed 's/^/    /' "$KNOWN_HOSTS")"
 
 # Allowlist — only these vars get substituted; $HOME, $(...), $USER in scripts
 # pass through untouched.
-envsubst '$VM_NAME $VM_CPUS $VM_MEM $VM_DISK $IMAGE $HOST_GIT_NAME $HOST_GIT_EMAIL $GITHUB_KNOWN_HOSTS_INDENTED' \
+ENVSUBST="$(dev_vm_envsubst)" || {
+  echo "envsubst not found. Install gettext (task vm:install-deps)." >&2
+  exit 1
+}
+"$ENVSUBST" '$VM_NAME $VM_CPUS $VM_MEM $VM_DISK $IMAGE $HOST_GIT_NAME $HOST_GIT_EMAIL $GITHUB_KNOWN_HOSTS_INDENTED' \
   < "$TEMPLATE"
