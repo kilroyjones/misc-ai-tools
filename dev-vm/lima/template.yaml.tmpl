@@ -7,11 +7,20 @@
 vmType: "qemu"
 arch: "default"
 
+# Digests are pinned so Lima treats its download cache as authoritative: a
+# digest-less image makes it re-check Last-Modified upstream on every create and
+# re-pull ~600MB whenever Canonical rebuilds the release image. The URLs point at
+# a dated build, not the moving `release/` folder, so they keep matching the
+# digests. IMAGE, the build date and the digests go together — change one, change
+# them all, or create fails with a 404 or a digest mismatch:
+#   curl -sSL https://cloud-images.ubuntu.com/releases/${IMAGE}/release-20260911/SHA256SUMS
 images:
-- location: "https://cloud-images.ubuntu.com/releases/${IMAGE}/release/ubuntu-${IMAGE}-server-cloudimg-amd64.img"
+- location: "https://cloud-images.ubuntu.com/releases/${IMAGE}/release-20260911/ubuntu-${IMAGE}-server-cloudimg-amd64.img"
   arch: "x86_64"
-- location: "https://cloud-images.ubuntu.com/releases/${IMAGE}/release/ubuntu-${IMAGE}-server-cloudimg-arm64.img"
+  digest: "sha256:612b2c0cc1bc413a6cb8c38fd611794caf0f2b436c50013d8b3794db12ad7354"
+- location: "https://cloud-images.ubuntu.com/releases/${IMAGE}/release-20260911/ubuntu-${IMAGE}-server-cloudimg-arm64.img"
   arch: "aarch64"
+  digest: "sha256:7b682958a67ff5de068e36de6af8b75fa645d296af5a70d6500527f6a33781db"
 
 cpus: ${VM_CPUS}
 memory: "${VM_MEM}"

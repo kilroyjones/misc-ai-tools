@@ -84,10 +84,13 @@ task vm:doctor
 task vm:pause -- mybox
 task vm:resume -- mybox
 
+# Grow the disk when it fills up
+task vm:resize -- mybox 80GiB
+
 # Snapshot a stopped VM
 task vm:pause -- mybox
-task vm:snapshot -- mybox before-experiment
-task vm:restore -- mybox.before-experiment
+task vm:snapshot -- mybox --tag before-experiment
+task vm:restore -- mybox --tag before-experiment
 
 # Nuke it
 task vm:teardown -- mybox
@@ -100,12 +103,35 @@ Multiple VMs run side-by-side — `task vm:create -- experiments`, `task vm:crea
 Defaults: 4 CPU, 8 GiB RAM, 40 GiB disk, Ubuntu 24.04. Override per-VM:
 
 ```bash
-task vm:create VM_CPUS=8 VM_MEM=16GiB VM_DISK=80GiB -- big-vm
+VM_CPUS=8 VM_MEM=16GiB VM_DISK=80GiB task vm:create -- big-vm
 ```
 
 Or persist defaults by copying `.env.example` to `.env` and editing it.
 
-**Note on Taskfile arg syntax:** task vars go before `--`, the VM name goes after. Anything after `--` becomes `CLI_ARGS` and is treated as positional, *not* env overrides.
+**Argument syntax:** the overrides are environment variables, so they go *before* `task`. Written after the task name (`task vm:create VM_CPUS=8 -- big-vm`) they are silently ignored and you get the defaults. Everything after `--` is passed through as positional arguments, starting with the VM name.
+
+### Growing a disk
+
+```bash
+task vm:resize -- big-vm 120GiB
+```
+
+This stops the VM if it's running, grows the disk image, boots it to expand the root filesystem, then leaves it running or stopped as it was before. It only grows disks (never shrinks), and it refuses while the VM has snapshots because `qemu-img` can't resize those images (delete them first with `limactl snapshot delete <name> --tag <snap>`). Sizes are in GiB or TiB: `120`, `120GiB` and `1TiB` all work. Re-running with the same size is safe, and finishes a resize that was interrupted.
+
+### Updating the Ubuntu image
+
+`lima/template.yaml.tmpl` pins a dated Ubuntu build and its sha256 digests, so every VM starts from the same image and Lima reuses its cached download. To move to a newer build:
+
+1. Pick a `release-YYYYMMDD` folder from <https://cloud-images.ubuntu.com/releases/24.04/>.
+2. Get its digests:
+
+   ```bash
+   curl -sSL https://cloud-images.ubuntu.com/releases/24.04/release-YYYYMMDD/SHA256SUMS | grep -E 'server-cloudimg-(amd64|arm64)\.img$'
+   ```
+
+3. Update the date and digest for both architectures in the template.
+
+Changing `IMAGE` to another Ubuntu version needs the same edit, because the date and digests belong to 24.04. Existing VMs aren't affected.
 
 ## All commands
 
@@ -116,14 +142,15 @@ Or persist defaults by copying `.env.example` to `.env` and editing it.
 | `task vm:create -- <name>` | Launch and provision a new VM |
 | `task vm:teardown -- <name>` | Stop and delete a VM |
 | `task vm:pause -- <name>` | Suspend (state preserved) |
-| `task vm:resume -- <name>` | Resume from suspend |
+| `task vm:resume -- <name>` | Resume from suspend (refuses names that don't exist) |
 | `task vm:connect -- <name>` | SSH in |
 | `task vm:code -- <name>` | Open VSCode Remote-SSH |
 | `task vm:status [-- <name>]` | List all VMs, or detail for one |
 | `task vm:logs -- <name>` | Tail cloud-init/provision logs |
+| `task vm:resize -- <name> <size>` | Grow a VM's disk (e.g. `80GiB`) |
 | `task vm:doctor` | Health checks across all VMs |
-| `task vm:snapshot -- <name> <snap>` | Snapshot a stopped VM |
-| `task vm:restore -- <name>.<snap>` | Restore from snapshot |
+| `task vm:snapshot -- <name> --tag <snap>` | Snapshot a stopped VM |
+| `task vm:restore -- <name> --tag <snap>` | Restore from snapshot |
 | `task vm:expose -- <name> <port>` | Forward a port to the host |
 | `task vm:unexpose -- <name> <port>` | Tear down a forward |
 | `task vm:ports` | List all active forwards |
@@ -219,6 +246,7 @@ dev-vm/
 │   ├── inject-ssh-config.sh  manage ~/.ssh/config Host block per VM
 │   ├── forward-port.sh       ssh -L supervised by systemd (Linux) / launchd (macOS)
 │   ├── unforward-port.sh
+│   ├── resize-disk.sh        grow a VM's root disk + filesystem
 │   ├── status.sh             multi-VM table
 │   └── doctor.sh             health checks
 ├── .env.example              VM_CPUS / VM_MEM / VM_DISK / IMAGE defaults
@@ -229,7 +257,9 @@ Host state created by `vm:setup` lives at `~/.config/dev-vm/`.
 
 ## Troubleshooting
 
-**`task vm:create` hangs at "starting"** — first boot downloads the Ubuntu cloud image (~700MB) and runs apt. Check `task vm:logs -- <name>` in another terminal.
+**`task vm:create` hangs at "starting"** — first boot downloads the Ubuntu cloud image (~600MB) and runs apt. Check `task vm:logs -- <name>` in another terminal.
+
+**`task vm:create` fails with a digest mismatch or a 404 on the image** — the Ubuntu version, build date and digests in `lima/template.yaml.tmpl` don't match each other. See [Updating the Ubuntu image](#updating-the-ubuntu-image).
 
 **`limactl start` fails with KVM permission denied** — `sudo usermod -aG kvm $USER`, then log out and back in. Without KVM, Lima falls back to slow software emulation but should still work.
 
@@ -239,7 +269,7 @@ Host state created by `vm:setup` lives at `~/.config/dev-vm/`.
 
 **VSCode Remote-SSH can't find host** — the Host alias is in `~/.ssh/config`, but only after `vm:create` finishes. Try `task vm:status -- <name>` to confirm the VM is running, then `task vm:resume -- <name>` to refresh the SSH config block.
 
-**Claude Code didn't install** — the Anthropic apt repo path is the default. Check `task vm:logs -- <name>` for the apt error. Fall back to the official install script by editing `lima/template.yaml.tmpl`.
+**Claude Code didn't install** — the native installer (`claude.ai/install.sh`) probably hit a network error. Check `task vm:logs -- <name>`, then re-run it inside the VM: `curl -fsSL https://claude.ai/install.sh | bash`.
 
 ## Architecture decisions
 

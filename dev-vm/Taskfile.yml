@@ -28,7 +28,7 @@ tasks:
       - ./scripts/setup.sh
 
   vm:create:
-    desc: 'Launch and provision a VM. Usage: task vm:create [VM_CPUS=N ...] -- <name>'
+    desc: 'Launch and provision a VM. Usage: [VM_CPUS=N ...] task vm:create -- <name>'
     preconditions:
       - sh: test -f ~/.config/dev-vm/config.yml
         msg: 'Run `task vm:setup` first.'
@@ -60,6 +60,13 @@ tasks:
 
   vm:resume:
     desc: 'Resume a VM. Usage: task vm:resume -- <name>'
+    preconditions:
+      - sh: test -n "{{.CLI_ARGS}}"
+        msg: 'VM name required. Usage: task vm:resume -- <name>'
+      # `limactl start <unknown-name>` silently creates a fresh VM from Lima's
+      # built-in default template (not ours) — refuse instead.
+      - sh: limactl list -q | grep -qxF "{{.CLI_ARGS}}"
+        msg: 'No VM named "{{.CLI_ARGS}}" — see `task vm:status`. To create one: task vm:create -- {{.CLI_ARGS}}'
     cmds:
       - limactl start --tty=false {{.CLI_ARGS}}
       - task: lima:write-ssh-config
@@ -89,13 +96,21 @@ tasks:
     cmds:
       - ./scripts/doctor.sh
 
+  vm:resize:
+    desc: 'Grow a VM disk; restarts it if running. Usage: task vm:resize -- <name> <size, e.g. 80GiB>'
+    preconditions:
+      - sh: command -v qemu-img >/dev/null && command -v jq >/dev/null
+        msg: '`qemu-img` and `jq` are required. Run `task vm:install-deps` first.'
+    cmds:
+      - ./scripts/resize-disk.sh {{.CLI_ARGS}}
+
   vm:snapshot:
-    desc: 'Snapshot a stopped VM. Usage: task vm:snapshot -- <name> <snap-name>'
+    desc: 'Snapshot a stopped VM. Usage: task vm:snapshot -- <name> --tag <snap-name>'
     cmds:
       - limactl snapshot create {{.CLI_ARGS}}
 
   vm:restore:
-    desc: 'Apply a snapshot to a VM. Usage: task vm:restore -- <name> <snap-name>'
+    desc: 'Apply a snapshot to a VM. Usage: task vm:restore -- <name> --tag <snap-name>'
     cmds:
       - limactl snapshot apply {{.CLI_ARGS}}
 
